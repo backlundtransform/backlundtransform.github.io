@@ -18,6 +18,47 @@ This format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ---
 
+## [4.5.0] – 2026-11-30
+
+Minor release: **probabilistic classification**. Classifiers can now return class probabilities and train with sample weights, cross-validation can keep groups together (all rows of one patient, customer or star in the same fold), and a new `ClassificationMetrics` class scores probabilities with ROC-AUC, average precision, Brier score, log loss and calibration curves. Decision trees and random forests are rewritten for speed and gain `MaxFeatures`, `MinSamplesLeaf` and `Seed`. No breaking changes to existing APIs.
+
+The driving use case is the candidate vetting model in [CSharpNumerics.Engines](https://www.nuget.org/packages/CSharpNumerics.Engines/) 1.3 (`CandidateVetter`), which scores exoplanet transit candidates for [Exoplanet Hunter](https://exoplanethunter.com).
+
+### 🟢 Added
+
+#### Machine Learning — Probabilities and weights (`CSharpNumerics.ML`)
+
+- `IProbabilisticClassifier : IClassificationModel` — `PredictProbabilities(X)` returns an n × `NumClasses` matrix whose rows sum to 1. Implemented by `DecisionTree`, `RandomForest`, `Logistic`, `MLPClassifier`, `CNN1DClassifier`, `LSTMClassifier`, `BiLSTMClassifier` and `TCNClassifier`.
+- `ISampleWeightedModel` — `Fit(X, y, sampleWeights)`. Implemented by `DecisionTree` (weighted Gini), `RandomForest` (weighted bootstrap), `Logistic` (weighted gradient) and `MLPClassifier` (weighted loss).
+- `ClassWeights.Balanced(y)` — weights n / (classes × n_class), so every class carries the same total weight.
+- `Pipeline.Fit(X, y, sampleWeights)` and `Pipeline.PredictProbabilities(X)`.
+
+#### Machine Learning — Grouped cross-validation (`CSharpNumerics.ML.CrossValidators`)
+
+- `GroupKFoldCrossValidator` — K folds that never split a group; groups are dealt out largest first, each to the smallest fold.
+- `StratifiedGroupKFoldCrossValidator` — as GroupKFold, with each group placed where the class shares across folds stay most even (as scikit-learn's `StratifiedGroupKFold` without shuffling).
+- Both take one group id per row, optional sample weights and a `ClassificationScoring` (`Accuracy`, `RocAuc`, `AveragePrecision`, `NegativeLogLoss`, `NegativeBrierScore`), are deterministic, and expose `FoldOfEachRow(y)` to reuse the folds elsewhere.
+- `CrossValidationResult.PredictedProbabilities` (out-of-fold probabilities) and `RowIndices`.
+- `CrossValidatorConfig.GroupKFold(groups)` and `CrossValidatorConfig.StratifiedGroupKFold(groups)` for `SupervisedExperiment`.
+
+#### Machine Learning — Metrics (`CSharpNumerics.ML.Evaluation`)
+
+- `ClassificationMetrics` for binary labels, all with optional sample weights:
+  - `Roc` → `RocCurve` (false and true positive rates, thresholds, `Auc`; ties count half).
+  - `PrecisionRecall` → `PrecisionRecallCurve` with `AveragePrecision`.
+  - `PrecisionAtRecall` — the best precision that reaches a given recall, and its threshold.
+  - `BrierScore`, `LogLoss`.
+  - `Calibration` → `CalibrationCurve` (mean predicted probability against the observed share of positives per bin).
+  - `ProbabilityOf` — the positive-class column of a probability matrix.
+
+### 🔵 Changed
+
+- `DecisionTree` searches split thresholds over sorted index lists instead of copying the matrix for every candidate (O(n log n) per feature and node). Without weights and with default settings it chooses the same thresholds as before. New hyperparameters `MinSamplesLeaf`, `MaxFeatures` (features tried per split, chosen at random; 0 = all) and `Seed`; leaves store class distributions.
+- `RandomForest` trains its trees in parallel on a weighted bootstrap without matrix copies, and predicts the class with the highest mean leaf probability instead of a majority vote. New hyperparameters `MinSamplesLeaf`, `MaxFeatures` and `Seed` (default 123). The bootstrap samples are drawn differently, so a forest gives slightly different predictions than in 4.4.0 for the same data.
+- The NuGet package version now comes from the release tag (`v4.5.0` publishes 4.5.0, `v4.5.0-preview.1` a prerelease).
+
+---
+
 ## [4.4.0] – 2026-11-15
 
 Minor release: **number theory**. A new `CSharpNumerics.Numerics.NumberTheory` sub-section covers integer and modular arithmetic, primality and factorisation, continued fractions, finite fields GF(p) and GF(pⁿ), and the number theoretic transform with exact integer convolution. On top of it, `Physics.Quantum` gains a quantum Fourier transform and a simulated Shor's algorithm. No breaking changes to existing APIs.
