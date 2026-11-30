@@ -293,5 +293,27 @@ var result = cv.Run(ts, "Target", new DailyGrouping());
 | `RollingCrossValidator`         | ✅ (implicit)  | ✅                  | Designed for time series; respects temporal order to prevent leakage.                 |
 | `ShuffleSplitCrossValidator`    | ❌             | ❌                  | Random train/test splits; multiple iterations; not all rows guaranteed to be tested.  |
 | `StratifiedKFoldCrossValidator` | ❌             | ❌                  | Maintains class proportions; only for classification; useful for imbalanced datasets. |
+| `GroupKFoldCrossValidator`      | ✅ (required)  | ❌                  | K folds that never split a group; folds of about equal size.                          |
+| `StratifiedGroupKFoldCrossValidator` | ✅ (required) | ❌               | As GroupKFold, and keeps class proportions about equal in every fold. Classification. |
 
+## 🧩 Group K-Fold
 
+Leave-one-group-out needs one fold per group, which is too many when there are thousands of groups (patients, customers, stars). **Group K-fold** puts every group in exactly one of K folds, so a model is never tested on a group it trained on. Pass one group id per row:
+
+```csharp
+long[] starIds = ...;                      // one per row of X
+var cv = new StratifiedGroupKFoldCrossValidator(
+    pipelineGrid, starIds, folds: 5,
+    sampleWeights: ClassWeights.Balanced(y),          // optional, models must support weights
+    scoring: ClassificationScoring.RocAuc);           // default Accuracy
+
+var result = cv.Run(X, y);
+Matrix? oof = result.PredictedProbabilities;          // out-of-fold probabilities, row order of X
+int[] folds = cv.FoldOfEachRow(y);                    // reuse the same folds elsewhere
+```
+
+* `GroupKFoldCrossValidator` deals groups out largest first, each to the smallest fold.
+* `StratifiedGroupKFoldCrossValidator` places each group where the per-class shares across folds stay most even (as scikit-learn's `StratifiedGroupKFold` without shuffling).
+* Both are deterministic. Every row is tested exactly once, so `ActualValues`, `PredictedValues` and `PredictedProbabilities` are in the row order of `X` (`RowIndices` is 0 … n − 1).
+* `ClassificationScoring`: `Accuracy`, `RocAuc`, `AveragePrecision`, `NegativeLogLoss`, `NegativeBrierScore`. All but accuracy need a binary `IProbabilisticClassifier` (see [Classification](../Classification/Classification.md#-probabilities--sample-weights)).
+* In a `SupervisedExperiment`, use `CrossValidatorConfig.GroupKFold(groups)` or `CrossValidatorConfig.StratifiedGroupKFold(groups)`.
